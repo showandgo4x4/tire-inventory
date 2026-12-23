@@ -3,8 +3,8 @@ export const APP_CONFIG = {
   currency: '₱',
   lowStockThreshold: 5,
   branches: [
-    { id: 'branch-1', name: 'Shop 1 - Bagacay' },
-    { id: 'branch-2', name: 'Shop 2 - Branch' },
+    { id: 'branch-1', name: 'Show and Go - Fatima' },
+    { id: 'branch-2', name: 'Show and Go - BGC Bagacay' },
   ],
   tireBrands: [
     'Maxtrek',
