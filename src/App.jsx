@@ -57,6 +57,14 @@ export default function App() {
     setTimeout(() => setToast(''), 3000);
   };
 
+  const requireAdmin = (actionLabel, callback) => {
+    if (!isAdmin) {
+      alert(`Unlock Admin PIN in the top bar to ${actionLabel}.`);
+      return;
+    }
+    callback();
+  };
+
   const handlePinToggle = () => {
     if (isAdmin) {
       setIsAdmin(false);
@@ -69,6 +77,15 @@ export default function App() {
     } else if (entered !== null) {
       alert('Incorrect PIN');
     }
+  };
+
+  const handleAdjustStockGuarded = async (branchId, tireId, delta) => {
+    if (!isAdmin) {
+      alert('Unlock Admin PIN in the top bar to manually adjust stock.');
+      return;
+    }
+    await adjustStock(branchId, tireId, delta);
+    notify(`Stock updated (${delta > 0 ? `+${delta}` : delta})`);
   };
 
   const handleToggleVoid = async (sale) => {
@@ -87,11 +104,20 @@ export default function App() {
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div>
-            <h1 className="text-lg font-bold tracking-tight text-amber-400">
-              {APP_CONFIG.appName}
-            </h1>
-            <p className="text-xs text-zinc-400">Multi-shop stock, transfers &amp; monthly best-sellers</p>
+          <div className="flex items-center gap-3">
+            <img
+              src="/logo.png"
+              alt={APP_CONFIG.appName}
+              className="h-10 w-auto rounded-md object-contain"
+            />
+            <div>
+              <h1 className="text-lg font-bold tracking-tight text-amber-400">
+                {APP_CONFIG.appName}
+              </h1>
+              <p className="text-xs text-zinc-400">
+                Multi-shop stock, transfers &amp; monthly best-sellers
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -189,10 +215,8 @@ export default function App() {
                 receipts={receipts}
                 transfers={transfers}
                 lowStockAlerts={lowStockAlerts}
-                onAdjustStock={async (branchId, tireId, delta) => {
-                  await adjustStock(branchId, tireId, delta);
-                  notify(`Stock updated (${delta > 0 ? `+${delta}` : delta})`);
-                }}
+                isAdmin={isAdmin}
+                onAdjustStock={handleAdjustStockGuarded}
                 onNavigate={setActiveTab}
               />
             )}
@@ -202,17 +226,26 @@ export default function App() {
                 branches={branches}
                 tires={tires}
                 getStock={getStock}
-                onAdjustStock={adjustStock}
-                onAddTire={() => {
-                  setEditingTire(null);
-                  setTireModalOpen(true);
-                }}
-                onEditTire={(tire) => {
-                  setEditingTire(tire);
-                  setTireModalOpen(true);
-                }}
+                isAdmin={isAdmin}
+                onAdjustStock={handleAdjustStockGuarded}
+                onAddTire={() =>
+                  requireAdmin('add tires', () => {
+                    setEditingTire(null);
+                    setTireModalOpen(true);
+                  })
+                }
+                onEditTire={(tire) =>
+                  requireAdmin('edit tire specs', () => {
+                    setEditingTire(tire);
+                    setTireModalOpen(true);
+                  })
+                }
                 onOpenTransfer={() => setTransferModalOpen(true)}
-                onOpenStockIn={() => setStockInModalOpen(true)}
+                onOpenStockIn={() =>
+                  requireAdmin('record stock-in deliveries', () => {
+                    setStockInModalOpen(true);
+                  })
+                }
                 onOpenHistory={() => setHistoryModalOpen(true)}
               />
             )}
