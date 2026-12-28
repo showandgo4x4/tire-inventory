@@ -1,5 +1,5 @@
 export const APP_CONFIG = {
-  appName: 'Tire Inventory',
+  appName: 'Show and Go Inventory',
   currency: '₱',
   lowStockThreshold: 5,
   branches: [
@@ -18,7 +18,7 @@ export const APP_CONFIG = {
   ],
   pins: {
     staff: '1234',
-    admin: '9999',
+    admin: '032886',
   },
 };
 
