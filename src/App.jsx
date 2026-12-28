@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Lock, Unlock, RefreshCw } from 'lucide-react';
+import { Lock, Unlock, RefreshCw, Building2 } from 'lucide-react';
 import { APP_CONFIG } from './config';
 import { useInventoryData } from './hooks/useInventoryData';
 import Dashboard from './pages/Dashboard';
@@ -8,6 +8,9 @@ import RecordSale from './pages/RecordSale';
 import MonthlySales from './pages/MonthlySales';
 import TireModal from './components/TireModal';
 import TransferModal from './components/TransferModal';
+import StockInModal from './components/StockInModal';
+import StockHistoryModal from './components/StockHistoryModal';
+import ManageBranchesModal from './components/ManageBranchesModal';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard' },
@@ -22,12 +25,16 @@ export default function App() {
     tires,
     inventory,
     sales,
+    receipts,
+    transfers,
     lowStockAlerts,
     loading,
     error,
     getStock,
+    saveBranch,
     saveTire,
     adjustStock,
+    receiveStock,
     transferStock,
     recordSale,
     toggleVoidSale,
@@ -40,6 +47,9 @@ export default function App() {
   const [tireModalOpen, setTireModalOpen] = useState(false);
   const [editingTire, setEditingTire] = useState(null);
   const [transferModalOpen, setTransferModalOpen] = useState(false);
+  const [stockInModalOpen, setStockInModalOpen] = useState(false);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
+  const [branchesModalOpen, setBranchesModalOpen] = useState(false);
   const [toast, setToast] = useState('');
 
   const notify = (msg) => {
@@ -81,7 +91,7 @@ export default function App() {
             <h1 className="text-lg font-bold tracking-tight text-amber-400">
               {APP_CONFIG.appName}
             </h1>
-            <p className="text-xs text-zinc-400">Multi-shop stock, transfers & monthly best-sellers</p>
+            <p className="text-xs text-zinc-400">Multi-shop stock, transfers &amp; monthly best-sellers</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -104,6 +114,16 @@ export default function App() {
             >
               <RefreshCw className="h-4 w-4" />
             </button>
+
+            {isAdmin && (
+              <button
+                onClick={() => setBranchesModalOpen(true)}
+                className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/25"
+              >
+                <Building2 className="h-3.5 w-3.5" />
+                Shops
+              </button>
+            )}
 
             <button
               onClick={handlePinToggle}
@@ -166,6 +186,8 @@ export default function App() {
                 tires={tires}
                 inventory={inventory}
                 sales={sales}
+                receipts={receipts}
+                transfers={transfers}
                 lowStockAlerts={lowStockAlerts}
                 onAdjustStock={async (branchId, tireId, delta) => {
                   await adjustStock(branchId, tireId, delta);
@@ -190,6 +212,8 @@ export default function App() {
                   setTireModalOpen(true);
                 }}
                 onOpenTransfer={() => setTransferModalOpen(true)}
+                onOpenStockIn={() => setStockInModalOpen(true)}
+                onOpenHistory={() => setHistoryModalOpen(true)}
               />
             )}
 
@@ -210,6 +234,7 @@ export default function App() {
               <MonthlySales
                 sales={sales}
                 branches={branches}
+                tires={tires}
                 onToggleVoid={handleToggleVoid}
               />
             )}
@@ -237,6 +262,40 @@ export default function App() {
         onTransfer={async (payload) => {
           await transferStock(payload);
           notify('Stock transferred between shops');
+        }}
+      />
+
+      <StockInModal
+        isOpen={stockInModalOpen}
+        onClose={() => setStockInModalOpen(false)}
+        branches={branches}
+        tires={tires}
+        defaultBranchId={selectedBranchId}
+        getStock={getStock}
+        onReceiveStock={async (payload) => {
+          await receiveStock(payload);
+          notify('Stock-in recorded');
+        }}
+      />
+
+      <StockHistoryModal
+        isOpen={historyModalOpen}
+        onClose={() => setHistoryModalOpen(false)}
+        branches={branches}
+        tires={tires}
+        receipts={receipts}
+        transfers={transfers}
+        defaultBranchId={selectedBranchId}
+      />
+
+      <ManageBranchesModal
+        isOpen={branchesModalOpen}
+        onClose={() => setBranchesModalOpen(false)}
+        isAdmin={isAdmin}
+        branches={branches}
+        onSaveBranch={async (payload) => {
+          await saveBranch(payload);
+          notify(payload.id ? 'Shop updated' : 'New shop added');
         }}
       />
     </div>

@@ -6,13 +6,15 @@ export function useInventoryData() {
   const [tires, setTires] = useState([]);
   const [inventory, setInventory] = useState([]);
   const [sales, setSales] = useState([]);
+  const [receipts, setReceipts] = useState([]);
+  const [transfers, setTransfers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   const fetchAll = useCallback(async () => {
     try {
       setError(null);
-      const [bRes, tRes, iRes, sRes] = await Promise.all([
+      const [bRes, tRes, iRes, sRes, rRes, trRes] = await Promise.all([
         supabase.from('branches').select('*').order('code'),
         supabase.from('tires').select('*').order('brand').order('model'),
         supabase.from('inventory').select('*'),
@@ -20,17 +22,36 @@ export function useInventoryData() {
           .from('sales')
           .select('*, branches(name, code), tires(brand, model, size)')
           .order('sold_at', { ascending: false }),
+        supabase
+          .from('stock_receipts')
+          .select('*, branches(name, code), tires(brand, model, size, sku)')
+          .order('received_at', { ascending: false })
+          .limit(100),
+        supabase
+          .from('stock_transfers')
+          .select(`
+            *,
+            from_branch:branches!stock_transfers_from_branch_id_fkey(id, name, code),
+            to_branch:branches!stock_transfers_to_branch_id_fkey(id, name, code),
+            tires(brand, model, size, sku)
+          `)
+          .order('created_at', { ascending: false })
+          .limit(100),
       ]);
 
       if (bRes.error) throw bRes.error;
       if (tRes.error) throw tRes.error;
       if (iRes.error) throw iRes.error;
       if (sRes.error) throw sRes.error;
+      if (rRes.error && rRes.error.code !== '42P01') throw rRes.error;
+      if (trRes.error && trRes.error.code !== '42P01') throw trRes.error;
 
       setBranches(bRes.data || []);
       setTires(tRes.data || []);
       setInventory(iRes.data || []);
       setSales(sRes.data || []);
+      setReceipts(rRes.data || []);
+      setTransfers(trRes.data || []);
     } catch (err) {
       console.error('Fetch error:', err);
       setError(err.message);
@@ -42,12 +63,14 @@ export function useInventoryData() {
   useEffect(() => {
     fetchAll();
 
-    // Real-time sync across both shops
     const channel = supabase
       .channel('tire-inventory-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'branches' }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'inventory' }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'sales' }, fetchAll)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'tires' }, fetchAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_receipts' }, fetchAll)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'stock_transfers' }, fetchAll)
       .subscribe();
 
     return () => {
@@ -55,13 +78,11 @@ export function useInventoryData() {
     };
   }, [fetchAll]);
 
-  // Quick helper to get stock for a specific tire & branch
   const getStock = (branchId, tireId) => {
     const row = inventory.find((i) => i.branch_id === branchId && i.tire_id === tireId);
     return row ? row.quantity : 0;
   };
 
-  // Computed low-stock alerts
   const lowStockAlerts = inventory
     .map((item) => {
       const tire = tires.find((t) => t.id === item.tire_id);
@@ -83,7 +104,43 @@ export function useInventoryData() {
     .filter(Boolean)
     .sort((a, b) => a.quantity - b.quantity);
 
-  // Add or update a tire in the catalog (and ensure inventory rows exist for both branches)
+  const saveBranch = async ({ id, code, name }) => {
+    const cleanCode = code.trim().toUpperCase().replace(/\s+/g, '-');
+    const cleanName = name.trim();
+    if (!cleanCode || !cleanName) {
+      throw new Error('Both shop code and name are required.');
+    }
+
+    if (id) {
+      const { error } = await supabase
+        .from('branches')
+        .update({ code: cleanCode, name: cleanName })
+        .eq('id', id);
+      if (error) throw error;
+    } else {
+      const { data: newBranch, error } = await supabase
+        .from('branches')
+        .insert([{ code: cleanCode, name: cleanName }])
+        .select()
+        .single();
+      if (error) throw error;
+
+      if (tires.length > 0) {
+        const invRows = tires.map((t) => ({
+          branch_id: newBranch.id,
+          tire_id: t.id,
+          quantity: 0,
+        }));
+        const { error: invErr } = await supabase
+          .from('inventory')
+          .upsert(invRows, { onConflict: 'branch_id,tire_id', ignoreDuplicates: true });
+        if (invErr) throw invErr;
+      }
+    }
+
+    await fetchAll();
+  };
+
   const saveTire = async (tireData, initialStockByBranch = {}) => {
     if (tireData.id) {
       const { id, ...updates } = tireData;
@@ -100,7 +157,7 @@ export function useInventoryData() {
       const invRows = branches.map((b) => ({
         branch_id: b.id,
         tire_id: newTire.id,
-        quantity: Number(initialStockByBranch[b.id] || 0),
+        quantity: Number(initialStockByBranch?.[b.id] || 0),
       }));
       const { error: invErr } = await supabase.from('inventory').insert(invRows);
       if (invErr) throw invErr;
@@ -108,7 +165,6 @@ export function useInventoryData() {
     await fetchAll();
   };
 
-  // Adjust stock (+1, -1, or restock amount)
   const adjustStock = async (branchId, tireId, delta) => {
     const existing = inventory.find((i) => i.branch_id === branchId && i.tire_id === tireId);
     const currentQty = existing ? existing.quantity : 0;
@@ -129,7 +185,28 @@ export function useInventoryData() {
     await fetchAll();
   };
 
-  // Transfer stock between Shop 1 and Shop 2
+  const receiveStock = async ({
+    branch_id,
+    tire_id,
+    quantity,
+    unit_cost,
+    supplier_name,
+    reference_no,
+    notes,
+  }) => {
+    const { error } = await supabase.rpc('receive_stock', {
+      p_branch_id: branch_id,
+      p_tire_id: tire_id,
+      p_quantity: Number(quantity),
+      p_unit_cost: unit_cost ?? null,
+      p_supplier_name: supplier_name ?? null,
+      p_reference_no: reference_no ?? null,
+      p_notes: notes ?? null,
+    });
+    if (error) throw error;
+    await fetchAll();
+  };
+
   const transferStock = async ({ fromBranchId, toBranchId, tireId, qty, transferredBy }) => {
     if (fromBranchId === toBranchId) throw new Error('Select two different branches.');
     const sourceQty = getStock(fromBranchId, tireId);
@@ -153,7 +230,6 @@ export function useInventoryData() {
     await fetchAll();
   };
 
-  // Record a sale & automatically deduct stock
   const recordSale = async ({ branchId, tireId, qty, unitPrice, staffName, customerName }) => {
     const currentQty = getStock(branchId, tireId);
     if (qty <= 0 || qty > currentQty) {
@@ -175,7 +251,6 @@ export function useInventoryData() {
     await adjustStock(branchId, tireId, -qty);
   };
 
-  // Void or restore a sale (and return/deduct stock accordingly)
   const toggleVoidSale = async (sale) => {
     const newVoided = !sale.is_voided;
     const { error } = await supabase
@@ -184,7 +259,6 @@ export function useInventoryData() {
       .eq('id', sale.id);
     if (error) throw error;
 
-    // Restore stock if voiding; deduct again if un-voiding
     await adjustStock(sale.branch_id, sale.tire_id, newVoided ? sale.qty : -sale.qty);
   };
 
@@ -193,12 +267,16 @@ export function useInventoryData() {
     tires,
     inventory,
     sales,
+    receipts,
+    transfers,
     lowStockAlerts,
     loading,
     error,
     getStock,
+    saveBranch,
     saveTire,
     adjustStock,
+    receiveStock,
     transferStock,
     recordSale,
     toggleVoidSale,
