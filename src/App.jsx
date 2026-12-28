@@ -102,40 +102,44 @@ export default function App() {
   return (
     <div className="min-h-screen bg-zinc-950 text-zinc-100">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/90 backdrop-blur">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <div className="flex items-center gap-3">
-            <img
-              src="/logo.png"
-              alt={APP_CONFIG.appName}
-              className="h-10 w-auto rounded-md object-contain"
-            />
-            <div>
-              <h1 className="text-lg font-bold tracking-tight text-amber-400">
-                {APP_CONFIG.appName}
-              </h1>
-              <p className="text-xs text-zinc-400">
-                Multi-shop stock, transfers &amp; monthly best-sellers
-              </p>
+      <header className="sticky top-0 z-30 border-b border-zinc-800 bg-zinc-950/95 backdrop-blur">
+        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-3 py-3 sm:px-4 md:flex-row md:items-center md:justify-between">
+          {/* Logo & Title */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <img
+                src="/logo.png"
+                alt={APP_CONFIG.appName}
+                className="h-9 w-auto rounded-md object-contain sm:h-10"
+              />
+              <div>
+                <h1 className="text-base font-bold leading-tight tracking-tight text-amber-400 sm:text-lg">
+                  {APP_CONFIG.appName}
+                </h1>
+                <p className="hidden text-xs text-zinc-400 sm:block">
+                  Multi-shop stock, transfers &amp; monthly best-sellers
+                </p>
+              </div>
             </div>
           </div>
 
+          {/* Controls (wraps cleanly on phones) */}
           <div className="flex flex-wrap items-center gap-2">
             <select
               value={selectedBranchId}
               onChange={(e) => setActiveBranchId(e.target.value)}
-              className="rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200"
+              className="min-w-0 flex-1 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-2 text-xs text-zinc-200 sm:flex-none sm:py-1.5"
             >
               {branches.map((b) => (
                 <option key={b.id} value={b.id}>
-                  Active Shop: {b.name}
+                  Shop: {b.name}
                 </option>
               ))}
             </select>
 
             <button
               onClick={refresh}
-              className="rounded-lg border border-zinc-800 bg-zinc-900 p-1.5 text-zinc-300 hover:bg-zinc-800"
+              className="rounded-lg border border-zinc-800 bg-zinc-900 p-2 text-zinc-300 hover:bg-zinc-800 sm:p-1.5"
               title="Sync now"
             >
               <RefreshCw className="h-4 w-4" />
@@ -144,7 +148,7 @@ export default function App() {
             {isAdmin && (
               <button
                 onClick={() => setBranchesModalOpen(true)}
-                className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-300 hover:bg-amber-500/25"
+                className="flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-amber-500/25 sm:py-1.5"
               >
                 <Building2 className="h-3.5 w-3.5" />
                 Shops
@@ -153,7 +157,7 @@ export default function App() {
 
             <button
               onClick={handlePinToggle}
-              className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium ${
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-medium sm:py-1.5 ${
                 isAdmin
                   ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
                   : 'border-zinc-800 bg-zinc-900 text-zinc-300 hover:bg-zinc-800'
@@ -165,13 +169,13 @@ export default function App() {
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <nav className="mx-auto flex max-w-7xl gap-1 px-4">
+        {/* Scrollable Navigation Tabs for Phones */}
+        <nav className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-3 sm:px-4">
           {TABS.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`border-b-2 px-4 py-2.5 text-sm font-medium transition ${
+              className={`shrink-0 whitespace-nowrap border-b-2 px-3.5 py-2.5 text-sm font-medium transition sm:px-4 ${
                 activeTab === tab.id
                   ? 'border-amber-500 text-amber-400'
                   : 'border-transparent text-zinc-400 hover:text-zinc-200'
@@ -189,7 +193,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-7xl px-4 py-6">
+      <main className="mx-auto max-w-7xl px-3 py-4 sm:px-4 sm:py-6">
         {toast && (
           <div className="mb-4 rounded-lg border border-amber-500/40 bg-amber-500/15 px-4 py-2 text-sm text-amber-300">
             {toast}
