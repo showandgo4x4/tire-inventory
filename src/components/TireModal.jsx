@@ -2,6 +2,17 @@ import { useState, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { APP_CONFIG } from '../config';
 
+const PRESET_CATEGORIES = [
+  { value: 'AT', label: 'AT (All-Terrain)' },
+  { value: 'MT', label: 'MT (Mud-Terrain)' },
+  { value: 'RT', label: 'RT (Rugged-Terrain)' },
+  { value: 'HT', label: 'HT (Highway)' },
+  { value: 'Passenger', label: 'Passenger / Touring' },
+  { value: 'Commercial', label: 'Commercial / LT' },
+];
+
+const PRESET_VALUES = new Set(PRESET_CATEGORIES.map((c) => c.value));
+
 const buildEmptyForm = () => ({
   brand: APP_CONFIG.tireBrands?.[0] || '',
   model: '',
@@ -17,6 +28,7 @@ const buildEmptyForm = () => ({
 
 export default function TireModal({ isOpen, onClose, onSave, editingTire, branches = [] }) {
   const [form, setForm] = useState(buildEmptyForm);
+  const [isCustomCategory, setIsCustomCategory] = useState(false);
   const [initialStock, setInitialStock] = useState({});
   const [saving, setSaving] = useState(false);
 
@@ -24,12 +36,14 @@ export default function TireModal({ isOpen, onClose, onSave, editingTire, branch
     if (!isOpen) return;
 
     if (editingTire) {
+      const existingCategory = editingTire.category || 'AT';
+      setIsCustomCategory(!PRESET_VALUES.has(existingCategory));
       setForm({
         id: editingTire.id,
         brand: editingTire.brand || '',
         model: editingTire.model || '',
         size: editingTire.size || '',
-        category: editingTire.category || 'AT',
+        category: existingCategory,
         sku: editingTire.sku || '',
         ply_rating: editingTire.ply_rating || '',
         load_speed_rating: editingTire.load_speed_rating || '',
@@ -38,6 +52,7 @@ export default function TireModal({ isOpen, onClose, onSave, editingTire, branch
         low_stock_threshold: editingTire.low_stock_threshold ?? APP_CONFIG.defaultLowStock ?? 4,
       });
     } else {
+      setIsCustomCategory(false);
       setForm(buildEmptyForm());
       const stockInit = {};
       branches.forEach((b) => {
@@ -53,6 +68,12 @@ export default function TireModal({ isOpen, onClose, onSave, editingTire, branch
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    const cleanedCategory = form.category.trim();
+    if (!cleanedCategory) {
+      alert('Please enter or select a category.');
+      return;
+    }
+
     setSaving(true);
     try {
       await onSave(
@@ -61,7 +82,7 @@ export default function TireModal({ isOpen, onClose, onSave, editingTire, branch
           brand: form.brand.trim(),
           model: form.model.trim(),
           size: form.size.trim().toUpperCase(),
-          category: form.category,
+          category: cleanedCategory,
           sku: form.sku.trim() || null,
           ply_rating: form.ply_rating.trim() || null,
           load_speed_rating: form.load_speed_rating.trim() || null,
@@ -133,18 +154,49 @@ export default function TireModal({ isOpen, onClose, onSave, editingTire, branch
             </div>
             <div>
               <label className="mb-1 block text-xs text-zinc-400">Category</label>
-              <select
-                value={form.category}
-                onChange={(e) => setField('category', e.target.value)}
-                className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
-              >
-                <option value="AT">AT (All-Terrain)</option>
-                <option value="MT">MT (Mud-Terrain)</option>
-                <option value="RT">RT (Rugged-Terrain)</option>
-                <option value="HT">HT (Highway)</option>
-                <option value="Passenger">Passenger / Touring</option>
-                <option value="Commercial">Commercial / LT</option>
-              </select>
+              {isCustomCategory ? (
+                <div className="flex gap-1.5">
+                  <input
+                    required
+                    autoFocus
+                    placeholder="e.g. UHP, Run-Flat"
+                    value={form.category}
+                    onChange={(e) => setField('category', e.target.value)}
+                    className="w-full rounded-lg border border-amber-500/60 bg-zinc-950 px-3 py-2 text-sm text-zinc-100 focus:border-amber-500 focus:outline-none"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCustomCategory(false);
+                      setField('category', 'AT');
+                    }}
+                    className="shrink-0 rounded-lg border border-zinc-700 bg-zinc-800 px-2.5 text-xs text-zinc-300 hover:bg-zinc-700"
+                    title="Back to preset categories"
+                  >
+                    List
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={form.category}
+                  onChange={(e) => {
+                    if (e.target.value === '__CUSTOM__') {
+                      setIsCustomCategory(true);
+                      setField('category', '');
+                    } else {
+                      setField('category', e.target.value);
+                    }
+                  }}
+                  className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
+                >
+                  {PRESET_CATEGORIES.map((cat) => (
+                    <option key={cat.value} value={cat.value}>
+                      {cat.label}
+                    </option>
+                  ))}
+                  <option value="__CUSTOM__">+ Custom Category...</option>
+                </select>
+              )}
             </div>
           </div>
 
