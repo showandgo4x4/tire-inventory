@@ -1,21 +1,64 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { X, ArrowRightLeft } from 'lucide-react';
 
-export default function TransferModal({ isOpen, onClose, branches, tires, getStock, onTransfer }) {
-  const [fromBranchId, setFromBranchId] = useState(branches[0]?.id || '');
-  const [toBranchId, setToBranchId] = useState(branches[1]?.id || '');
-  const [tireId, setTireId] = useState(tires[0]?.id || '');
+export default function TransferModal({
+  isOpen,
+  onClose,
+  branches = [],
+  tires = [],
+  defaultBranchId = '',
+  getStock,
+  onTransfer,
+}) {
+  const [fromBranchId, setFromBranchId] = useState('');
+  const [toBranchId, setToBranchId] = useState('');
+  const [tireId, setTireId] = useState('');
   const [qty, setQty] = useState(1);
   const [transferredBy, setTransferredBy] = useState('');
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const initialFrom =
+      defaultBranchId && branches.some((b) => String(b.id) === String(defaultBranchId))
+        ? defaultBranchId
+        : branches[0]?.id || '';
+
+    const initialTo =
+      branches.find((b) => String(b.id) !== String(initialFrom))?.id || '';
+
+    setFromBranchId(initialFrom);
+    setToBranchId(initialTo);
+    setTireId((prev) =>
+      prev && tires.some((t) => String(t.id) === String(prev))
+        ? prev
+        : tires[0]?.id || ''
+    );
+    setQty(1);
+    setError('');
+  }, [isOpen, branches, tires, defaultBranchId]);
 
   if (!isOpen) return null;
 
-  const available = fromBranchId && tireId ? getStock(fromBranchId, tireId) : 0;
+  const available = fromBranchId && tireId ? Number(getStock(fromBranchId, tireId) ?? 0) : 0;
+  const sameBranch = fromBranchId && toBranchId && String(fromBranchId) === String(toBranchId);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
+
+    if (sameBranch) {
+      setError('Source and destination shops must be different.');
+      return;
+    }
+    if (Number(qty) <= 0 || Number(qty) > available) {
+      setError(`Quantity must be between 1 and ${available}.`);
+      return;
+    }
+
+    setSaving(true);
     try {
       await onTransfer({
         fromBranchId,
@@ -27,7 +70,9 @@ export default function TransferModal({ isOpen, onClose, branches, tires, getSto
       setQty(1);
       onClose();
     } catch (err) {
-      setError(err.message);
+      setError(err?.message || 'Transfer failed');
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -56,7 +101,14 @@ export default function TransferModal({ isOpen, onClose, branches, tires, getSto
               <label className="mb-1 block text-xs text-zinc-400">From Shop</label>
               <select
                 value={fromBranchId}
-                onChange={(e) => setFromBranchId(e.target.value)}
+                onChange={(e) => {
+                  const nextFrom = e.target.value;
+                  setFromBranchId(nextFrom);
+                  if (String(nextFrom) === String(toBranchId)) {
+                    const fallbackTo = branches.find((b) => String(b.id) !== String(nextFrom))?.id || '';
+                    setToBranchId(fallbackTo);
+                  }
+                }}
                 className="w-full rounded-lg border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm text-zinc-100"
               >
                 {branches.map((b) => (
@@ -134,10 +186,10 @@ export default function TransferModal({ isOpen, onClose, branches, tires, getSto
             </button>
             <button
               type="submit"
-              disabled={available <= 0}
+              disabled={available <= 0 || sameBranch || saving}
               className="rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-zinc-950 hover:bg-amber-400 disabled:opacity-50"
             >
-              Confirm Transfer
+              {saving ? 'Transferring...' : 'Confirm Transfer'}
             </button>
           </div>
         </form>

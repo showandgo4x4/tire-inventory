@@ -295,6 +295,7 @@ export default function App() {
         onClose={() => setTransferModalOpen(false)}
         branches={branches}
         tires={tires}
+        defaultBranchId={selectedBranchId}
         getStock={getStock}
         onTransfer={async (payload) => {
           await transferStock(payload);
